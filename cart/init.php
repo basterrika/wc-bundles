@@ -199,6 +199,7 @@ function wc_bundles_restore_free_items(string $key, WC_Cart $cart): void {
 /**
  * Record the bundle on each order line. The readable "Free with" / "Part of" line is built from it on display.
  * The title is kept as it was at purchase, so renaming or deleting the bundle later leaves past orders alone.
+ * Paid lines of a bundle with no complete set stay untagged. The shopper got no free items, so they were ordinary purchases.
  */
 add_action('woocommerce_checkout_create_order_line_item', 'wc_bundles_add_order_item_meta', 10, 3);
 function wc_bundles_add_order_item_meta(WC_Order_Item_Product $item, string $key, array $values): void {
@@ -209,6 +210,11 @@ function wc_bundles_add_order_item_meta(WC_Order_Item_Product $item, string $key
     }
 
     $bundle_id = (int)$values[$tag];
+
+    if ($tag === 'wc_bundles_paid' && (!wc_bundles_count_sets(WC()->cart, $bundle_id) || !in_array($item->get_product_id(), wc_bundles_get_item_ids(wc_get_product($bundle_id)), true))) {
+        return;
+    }
+
     $item->add_meta_data('_' . $tag, $bundle_id, true);
 
     if (get_post_status($bundle_id) === 'publish') {
