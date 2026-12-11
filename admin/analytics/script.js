@@ -197,6 +197,10 @@
         rows,
         rowsPerPage: Math.max(rows.length, 1),
         totalRows: rows.length,
+        summary: [{
+          label: __('sets sold', 'wc-bundles'),
+          value: visible.reduce((total, bundle) => total + bundle.sets, 0).toLocaleString()
+        }],
         showMenu: false,
         query
       }));
