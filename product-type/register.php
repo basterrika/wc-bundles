@@ -19,3 +19,13 @@ add_filter('woocommerce_product_class', static function($classname, $product_typ
 
     return WC_Bundles_Product::class;
 }, 10, 2);
+
+// A copy must not share the original's generated image, or regenerating either one deletes the other's picture
+add_action('woocommerce_product_duplicate_before_save', static function(WC_Product $duplicate, WC_Product $product) {
+    $generated_id = (int)$product->get_meta('_wc_bundles_generated_image_id');
+    $duplicate->delete_meta_data('_wc_bundles_generated_image_id');
+
+    if ($generated_id && (int)$product->get_image_id() === $generated_id) {
+        $duplicate->set_image_id('');
+    }
+}, 10, 2);
