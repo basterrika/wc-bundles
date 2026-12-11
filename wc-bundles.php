@@ -27,6 +27,10 @@ add_action('plugins_loaded', static function() {
         return;
     }
 
+    add_action('before_woocommerce_init', static function() {
+        Automattic\WooCommerce\Utilities\FeaturesUtil::declare_compatibility('custom_order_tables', __FILE__);
+    });
+
     require_once WC_BUNDLES_PLUGIN_PATH . 'product-type/register.php';
     require_once WC_BUNDLES_PLUGIN_PATH . 'cart/init.php';
 
