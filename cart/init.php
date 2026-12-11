@@ -150,7 +150,7 @@ function wc_bundles_sync_free_items(WC_Cart $cart): void {
  */
 function wc_bundles_count_sets(WC_Cart $cart, int $bundle_id): int {
     $bundle = wc_get_product($bundle_id);
-    $available = $bundle && $bundle->is_type('bundle') && $bundle->get_status() === 'publish' && !post_password_required($bundle_id) && $bundle->is_in_stock();
+    $available = $bundle && wc_bundles_is_available($bundle) && $bundle->is_in_stock();
     $paid_ids = $available ? wc_bundles_get_item_ids($bundle) : [];
 
     if (!$paid_ids) {

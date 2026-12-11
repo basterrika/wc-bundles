@@ -28,7 +28,7 @@ function wc_bundles_send_selection(): void {
 
     $bundle = wc_get_product(absint($bundle_id));
 
-    if (!$bundle || !$bundle->is_type('bundle') || ($bundle->get_status() !== 'publish' && !($bundle->get_status() === 'draft' && current_user_can('edit_post', $bundle->get_id()))) || post_password_required($bundle->get_id())) {
+    if (!$bundle || !wc_bundles_is_available($bundle, true)) {
         wp_send_json_error(null, 404);
     }
 

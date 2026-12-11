@@ -14,6 +14,18 @@ function wc_bundles_get_item_ids(WC_Product $product, bool $free = false): array
 }
 
 /**
+ * Check whether shoppers may see and buy this bundle.
+ * With $allow_preview, users who can edit a draft bundle can see it too.
+ */
+function wc_bundles_is_available(WC_Product $bundle, bool $allow_preview = false): bool {
+    $status = $bundle->get_status();
+
+    return $bundle->is_type('bundle')
+        && ($status === 'publish' || ($allow_preview && $status === 'draft' && current_user_can('edit_post', $bundle->get_id())))
+        && !post_password_required($bundle->get_id());
+}
+
+/**
  * Get a bundle's free product IDs. Nothing is free without paid products, and a product in both lists is paid.
  *
  * @return list<int>

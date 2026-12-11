@@ -144,7 +144,7 @@ function wc_bundles_add_to_cart(int $bundle_id, array $selections, array $displa
  * @throws Exception When the bundle or a selection is unavailable.
  */
 function wc_bundles_validate_purchase(WC_Product $bundle, array $selections, array $expected): array {
-    if (!$bundle->is_type('bundle') || $bundle->get_status() !== 'publish' || post_password_required($bundle->get_id())) {
+    if (!wc_bundles_is_available($bundle)) {
         throw new Exception(__('This bundle is no longer available.', 'wc-bundles')); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Escaped when shown in wc_bundles_submit_purchase().
     }
 
