@@ -145,11 +145,13 @@ function wc_bundles_sync_free_items(WC_Cart $cart): void {
 }
 
 /**
- * Count the complete sets of a published bundle's paid products among the lines added with it.
+ * Count the complete sets of a bundle's paid products among the lines added with it.
+ * A bundle the shopper could not buy now grants nothing, so "Order again" cannot bring back its free items.
  */
 function wc_bundles_count_sets(WC_Cart $cart, int $bundle_id): int {
     $bundle = wc_get_product($bundle_id);
-    $paid_ids = $bundle && $bundle->is_type('bundle') && $bundle->get_status() === 'publish' ? wc_bundles_get_item_ids($bundle) : [];
+    $available = $bundle && $bundle->is_type('bundle') && $bundle->get_status() === 'publish' && !post_password_required($bundle_id) && $bundle->is_in_stock();
+    $paid_ids = $available ? wc_bundles_get_item_ids($bundle) : [];
 
     if (!$paid_ids) {
         return 0;
