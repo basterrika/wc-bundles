@@ -198,14 +198,21 @@ function wc_bundles_restore_free_items(string $key, WC_Cart $cart): void {
 
 /**
  * Record the bundle on each order line. The readable "Free with" / "Part of" line is built from it on display.
+ * The title is kept as it was at purchase, so renaming or deleting the bundle later leaves past orders alone.
  */
 add_action('woocommerce_checkout_create_order_line_item', 'wc_bundles_add_order_item_meta', 10, 3);
 function wc_bundles_add_order_item_meta(WC_Order_Item_Product $item, string $key, array $values): void {
-    if (isset($values['wc_bundles_free'])) {
-        $item->add_meta_data('_wc_bundles_free', (int)$values['wc_bundles_free'], true);
+    $tag = isset($values['wc_bundles_free']) ? 'wc_bundles_free' : 'wc_bundles_paid';
+
+    if (!isset($values[$tag])) {
+        return;
     }
-    elseif (isset($values['wc_bundles_paid'])) {
-        $item->add_meta_data('_wc_bundles_paid', (int)$values['wc_bundles_paid'], true);
+
+    $bundle_id = (int)$values[$tag];
+    $item->add_meta_data('_' . $tag, $bundle_id, true);
+
+    if (get_post_status($bundle_id) === 'publish') {
+        $item->add_meta_data('_wc_bundles_title', get_post_field('post_title', $bundle_id), true);
     }
 }
 
@@ -217,13 +224,27 @@ function wc_bundles_order_item_bundle_meta(array $meta, WC_Order_Item $item): ar
     $free = (int)$item->get_meta('_wc_bundles_free');
     $key = $free ? '_wc_bundles_free' : '_wc_bundles_paid';
     $bundle_id = $free ?: (int)$item->get_meta($key);
-    $title = $bundle_id ? get_post_field('post_title', $bundle_id) : '';
 
-    if ($title === '') {
+    if (!$bundle_id) {
         return $meta;
     }
 
     $row_id = key(wp_list_filter($meta, ['key' => $key])) ?? $key;
+    $meta = array_diff_key($meta, wp_list_filter($meta, ['key' => '_wc_bundles_title']));
+    $title = '';
+
+    foreach ($item->get_meta_data() as $row) {
+        if ($row->key === '_wc_bundles_title') {
+            $title = (string)$row->get_data()['value'];
+        }
+    }
+
+    if ($title === '') {
+        // A bare bundle ID means nothing to staff
+        unset($meta[$row_id]);
+        return $meta;
+    }
+
     $meta[$row_id] = (object)[
         'key' => $key,
         'value' => $bundle_id,
