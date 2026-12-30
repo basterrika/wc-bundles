@@ -36,4 +36,5 @@ one from the images of the products in it. This needs the PHP GD extension.
 ## Reports
 
 **Analytics → Bundles** lists how many complete sets of each bundle were sold in the selected date range. It
-follows the same date type and excluded order statuses as the rest of WooCommerce Analytics.
+follows the same date type and excluded order statuses as the rest of WooCommerce Analytics. You can compare it with an
+earlier period, sort it, and narrow it down to one or more bundles.

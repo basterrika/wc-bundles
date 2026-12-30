@@ -11,8 +11,8 @@
  * Requires at least: 6.5
  * Domain Path: /translations
  * Requires Plugins: woocommerce
- * WC requires at least: 8.7
- * WC tested up to: 11.0
+ * WC requires at least: 9.3
+ * WC tested up to: 11.3
  */
 
 defined('ABSPATH') || exit;
@@ -33,6 +33,7 @@ add_action('plugins_loaded', static function() {
 
     require_once WC_BUNDLES_PLUGIN_PATH . 'product-type/register.php';
     require_once WC_BUNDLES_PLUGIN_PATH . 'cart/init.php';
+    require_once WC_BUNDLES_PLUGIN_PATH . 'admin/analytics/rest.php';
 
     if (!is_admin()) {
         require_once WC_BUNDLES_PLUGIN_PATH . 'frontend/init.php';
