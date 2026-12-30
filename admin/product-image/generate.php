@@ -18,7 +18,7 @@ function wc_bundles_generate_image(int $bundle_id, array $item_ids): int|WP_Erro
 
     foreach ($item_ids as $item_id) {
         $item = wc_get_product($item_id);
-        $image_id = $item && wc_products_array_filter_readable($item) ? (int)$item->get_image_id() : 0;
+        $image_id = wc_products_array_filter_readable($item) ? (int)$item->get_image_id() : 0;
         $file = $image_id ? get_attached_file($image_id) : false;
 
         // Reading the header is enough to settle the layout before decoding anything

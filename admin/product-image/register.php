@@ -2,14 +2,7 @@
 
 defined('ABSPATH') || exit;
 
-add_action('admin_enqueue_scripts', 'wc_bundles_enqueue_product_image_script');
 function wc_bundles_enqueue_product_image_script(): void {
-    $screen = get_current_screen();
-
-    if (!$screen || $screen->base !== 'post' || $screen->post_type !== 'product') {
-        return;
-    }
-
     wp_enqueue_script(
         'wc-bundles-product-image',
         WC_BUNDLES_PLUGIN_URL . 'admin/product-image/script.js',

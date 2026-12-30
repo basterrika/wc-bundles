@@ -57,13 +57,10 @@
     {
       key: 'title',
       label: __('Bundle', 'wc-bundles'),
-      required: true,
-      isLeftAligned: true,
       isSortable: true
     }, {
       key: 'sets',
       label: __('Sets sold', 'wc-bundles'),
-      required: true,
       isNumeric: true,
       isSortable: true,
       defaultSort: true
@@ -115,7 +112,6 @@
       h(ReportFilters, {
         query,
         path,
-        report: 'bundles',
         isoDateFormat,
         dateQuery: {
           ...getDateParamsFromQuery(query, defaultDateRange),

@@ -13,4 +13,5 @@ function wc_bundles_init_product_editor(WP_Screen $screen): void {
     }
 
     require_once WC_BUNDLES_PLUGIN_PATH . 'admin/product-data/register.php';
+    add_action('admin_enqueue_scripts', 'wc_bundles_enqueue_product_image_script');
 }

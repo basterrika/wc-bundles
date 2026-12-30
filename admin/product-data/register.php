@@ -44,9 +44,7 @@ function wc_bundles_render_bundle_items_panel(): void {
                     ? $product_object->get_meta('_' . $field, true, 'edit') ?: []
                     : [];
 
-                if ($item_ids) {
-                    _prime_post_caches($item_ids);
-                }
+                _prime_post_caches($item_ids);
 
                 ?>
 
@@ -114,9 +112,7 @@ function wc_bundles_save_bundle_items(WC_Product $product): void {
         $item_ids = wp_parse_id_list(array_filter(wp_unslash($submitted_ids), 'is_numeric'));
         $valid_ids = [];
 
-        if ($item_ids) {
-            _prime_post_caches($item_ids);
-        }
+        _prime_post_caches($item_ids);
 
         foreach ($item_ids as $item_id) {
             if (!$item_id || $item_id === $product->get_id() || in_array($item_id, $taken, true)) {
