@@ -8,7 +8,7 @@ defined('ABSPATH') || exit;
  * @return list<int>
  */
 function wc_bundles_get_item_ids(WC_Product $product, bool $free = false): array {
-    $saved_ids = $product->get_meta($free ? '_wc_bundles_free_item_ids' : '_wc_bundles_item_ids', true, 'edit');
+    $saved_ids = get_post_meta($product->get_id(), $free ? '_wc_bundles_free_item_ids' : '_wc_bundles_item_ids', true);
 
     return is_array($saved_ids) ? wp_parse_id_list($saved_ids) : [];
 }
@@ -46,7 +46,7 @@ function wc_bundles_get_items(WC_Product $product): array {
     $items = [];
 
     if ($item_ids) {
-        _prime_post_caches($item_ids);
+        WC_Bundles_Item_Cache::prime($item_ids);
     }
 
     foreach ($item_ids as $item_id) {

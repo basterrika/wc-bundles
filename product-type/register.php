@@ -3,6 +3,9 @@
 defined('ABSPATH') || exit;
 
 require_once WC_BUNDLES_PLUGIN_PATH . 'product-type/functions.php';
+require_once WC_BUNDLES_PLUGIN_PATH . 'product-type/class-wc-bundles-item-cache.php';
+
+add_filter('update_post_metadata_cache', [WC_Bundles_Item_Cache::class, 'remember_posts'], 10, 2);
 
 add_filter('product_type_selector', static function($types) {
     $types['bundle'] = __('Bundle', 'wc-bundles');
