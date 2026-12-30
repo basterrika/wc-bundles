@@ -96,9 +96,6 @@ function wc_bundles_sync_free_items(WC_Cart $cart): void {
                 $cart->set_quantity($key, $allowed, false);
 
                 if (!$allowed) {
-                    // Only these automatic removals should follow a paid line's Undo.
-                    $cart->removed_cart_contents[$key]['wc_bundles_auto_removed'] = true;
-
                     /* translators: %s: Product name. */
                     wc_add_notice(sprintf(__('%s was removed because its bundle is no longer complete.', 'wc-bundles'), $item['data']->get_name()), 'notice');
                 }
@@ -111,16 +108,7 @@ function wc_bundles_sync_free_items(WC_Cart $cart): void {
                     continue;
                 }
 
-                // Other lines can share this stock, and WooCommerce checks the total at checkout
-                $in_cart = $cart->get_cart_item_quantities()[$item['data']->get_stock_managed_by_id()] ?? 0;
-                $add = $remaining[$product_id];
-
-                if ($item['data']->is_sold_individually()) {
-                    $add = 0;
-                }
-                elseif (!$item['data']->has_enough_stock($in_cart + $add)) {
-                    $add = max(0, (int)$item['data']->get_stock_quantity() - $in_cart);
-                }
+                $add = $item['data']->is_sold_individually() ? 0 : wc_bundles_limit_to_stock($cart, $item['data'], $remaining[$product_id]);
 
                 if ($add) {
                     $cart->set_quantity($key, $item['quantity'] + $add, false);
@@ -142,6 +130,19 @@ function wc_bundles_sync_free_items(WC_Cart $cart): void {
     finally {
         $syncing = false;
     }
+}
+
+/**
+ * Limit a quantity to add to the stock left. Other lines can share this stock, and WooCommerce checks the total at checkout.
+ */
+function wc_bundles_limit_to_stock(WC_Cart $cart, WC_Product $product, int $quantity): int {
+    if (!$product->is_in_stock()) {
+        return 0;
+    }
+
+    $in_cart = $cart->get_cart_item_quantities()[$product->get_stock_managed_by_id()] ?? 0;
+
+    return $product->has_enough_stock($in_cart + $quantity) ? $quantity : max(0, (int)$product->get_stock_quantity() - $in_cart);
 }
 
 /**
@@ -171,7 +172,6 @@ function wc_bundles_count_sets(WC_Cart $cart, int $bundle_id): int {
 // Restored lines get a fresh product object, so free ones need their zero price again
 add_action('woocommerce_restore_cart_item', 'wc_bundles_price_restored_item', 10, 2);
 function wc_bundles_price_restored_item(string $key, WC_Cart $cart): void {
-    unset($cart->cart_contents[$key]['wc_bundles_auto_removed']);
     // WooCommerce restores the line even when its product was deleted meanwhile
     if ($cart->cart_contents[$key]['data'] instanceof WC_Product) {
         $cart->cart_contents[$key] = wc_bundles_price_free_item($cart->cart_contents[$key]);
@@ -179,19 +179,56 @@ function wc_bundles_price_restored_item(string $key, WC_Cart $cart): void {
 }
 
 /**
- * Undoing a paid line's removal brings back the free lines removed with it, once every paid product of the bundle is in the cart again.
+ * Remember the bundle's free lines as they were before a removal, so Undo can bring back the same options and quantities.
  */
-add_action('woocommerce_cart_item_restored', 'wc_bundles_restore_free_items', 10, 2);
-function wc_bundles_restore_free_items(string $key, WC_Cart $cart): void {
-    $bundle_id = (int)($cart->get_cart_item($key)['wc_bundles_paid'] ?? 0);
+add_action('woocommerce_remove_cart_item', 'wc_bundles_remember_free_items', 10, 2);
+function wc_bundles_remember_free_items(string $key, WC_Cart $cart): void {
+    $removed = $cart->cart_contents[$key];
+    $bundle_id = (int)($removed['wc_bundles_paid'] ?? $removed['wc_bundles_free'] ?? 0);
 
-    if (!$bundle_id || !wc_bundles_count_sets($cart, $bundle_id)) {
+    if (!$bundle_id || doing_action('woocommerce_before_calculate_totals')) {
         return;
     }
 
-    foreach ($cart->get_removed_cart_contents() as $removed_key => $item) {
-        if ((int)($item['wc_bundles_free'] ?? 0) === $bundle_id && !empty($item['wc_bundles_auto_removed']) && wc_get_product($item['variation_id'] ?: $item['product_id'])) {
-            $cart->restore_cart_item($removed_key);
+    $free = array_filter($cart->cart_contents, static fn(array $item) => (int)($item['wc_bundles_free'] ?? 0) === $bundle_id);
+    $cart->removed_cart_contents[$key]['wc_bundles_free_before'] = array_map(static fn(array $item) => $item['quantity'], $free);
+}
+
+/**
+ * Undoing a removal puts the bundle's free lines back as they were. The sync then drops any the paid lines no longer cover.
+ */
+add_action('woocommerce_restore_cart_item', 'wc_bundles_restore_free_items', 15, 2);
+function wc_bundles_restore_free_items(string $key, WC_Cart $cart): void {
+    $before = $cart->cart_contents[$key]['wc_bundles_free_before'] ?? [];
+    unset($cart->cart_contents[$key]['wc_bundles_free_before']);
+
+    if (!$before) {
+        return;
+    }
+
+    $bundle_id = $cart->cart_contents[$key]['wc_bundles_paid'] ?? $cart->cart_contents[$key]['wc_bundles_free'];
+    $later = false;
+
+    foreach ($cart->removed_cart_contents as $removed_key => $item) {
+        if ($removed_key === $key) {
+            $later = true;
+        }
+        elseif ($later && isset($item['wc_bundles_free_before']) && ($item['wc_bundles_paid'] ?? $item['wc_bundles_free']) === $bundle_id) {
+            $cart->removed_cart_contents[$removed_key]['wc_bundles_free_before'] = $before;
+        }
+    }
+
+    $lines = array_intersect_key($cart->cart_contents + $cart->removed_cart_contents, $before);
+    $cart->cart_contents = array_diff_key($cart->cart_contents, $before);
+
+    foreach ($before as $free_key => $quantity) {
+        $item = $lines[$free_key] ?? null;
+        $product = $item && !isset($item['wc_bundles_free_before']) ? wc_get_product($item['variation_id'] ?: $item['product_id']) : false;
+        $quantity = $product ? wc_bundles_limit_to_stock($cart, $product, $quantity) : 0;
+
+        if ($quantity) {
+            $cart->cart_contents[$free_key] = wc_bundles_price_free_item(['data' => $product, 'quantity' => $quantity] + $item);
+            unset($cart->removed_cart_contents[$free_key]);
         }
     }
 }
