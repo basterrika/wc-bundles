@@ -28,22 +28,21 @@ function wc_bundles_get_frontend_data(WC_Product $product): array {
     $items = [];
     $has_options = false;
     $children = [];
+    $image_ids = [];
 
     foreach ($products as $item) {
+        $image_ids[] = (int)$item->get_image_id();
+
         if ($item instanceof WC_Product_Variable) {
             $children[] = $item->get_visible_children();
         }
     }
 
     // One query primes every variation's meta for wc_bundles_get_in_stock_variations()
-    if ($children) {
-        update_meta_cache('post', array_merge(...$children));
-    }
+    update_meta_cache('post', array_merge(...$children));
 
     // Two queries prime every item thumbnail instead of two per item
-    if ($image_ids = array_filter(array_map(static fn(WC_Product $item) => (int)$item->get_image_id(), $products))) {
-        _prime_post_caches($image_ids, false, true);
-    }
+    _prime_post_caches(array_filter($image_ids), false, true);
 
     foreach ($products as $item) {
         $data = wc_bundles_prepare_item($item, in_array($item->get_id(), $free_ids, true));
@@ -92,7 +91,6 @@ function wc_bundles_get_in_stock_variations(WC_Product_Variable $item, array $na
  */
 function wc_bundles_prepare_item(WC_Product $item, bool $free = false): array {
     $attributes = [];
-    $variations = [];
 
     if ($item->is_type('variable')) {
         $defaults = $item->get_default_attributes();
@@ -116,6 +114,7 @@ function wc_bundles_prepare_item(WC_Product $item, bool $free = false): array {
             }
 
             $key = sanitize_title($attribute->get_name());
+            $name = wc_variation_attribute_name($attribute->get_name());
             $choices = [];
 
             foreach ($options as $option) {
@@ -130,16 +129,12 @@ function wc_bundles_prepare_item(WC_Product $item, bool $free = false): array {
             }
 
             $attributes[] = [
-                'name' => wc_variation_attribute_name($attribute->get_name()),
-                'label' => $is_taxonomy
-                    ? ($attribute->get_taxonomy_object()->attribute_label ?? $attribute->get_name())
-                    : $attribute->get_name(),
-                'input_name' => 'wc_bundles_selections[' . $item->get_id() . '][' . wc_variation_attribute_name($attribute->get_name()) . ']',
+                'name' => $name,
+                'label' => $attribute->get_taxonomy_object()->attribute_label ?? $attribute->get_name(),
+                'input_name' => 'wc_bundles_selections[' . $item->get_id() . '][' . $name . ']',
                 'options' => $choices,
             ];
         }
-
-        $variations = wc_bundles_get_in_stock_variations($item, array_column($attributes, 'name'));
     }
 
     return [
@@ -150,6 +145,6 @@ function wc_bundles_prepare_item(WC_Product $item, bool $free = false): array {
         'thumbnail_html' => $item->get_image('woocommerce_gallery_thumbnail', ['class' => 'wc-bundles-thumbnail', 'alt' => '', 'loading' => 'lazy']),
         'free' => $free,
         'attributes' => $attributes,
-        'variations' => $variations,
+        'variations' => $item instanceof WC_Product_Variable ? wc_bundles_get_in_stock_variations($item, array_column($attributes, 'name')) : [],
     ];
 }

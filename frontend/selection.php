@@ -47,15 +47,15 @@ function wc_bundles_send_selection(): void {
  */
 function wc_bundles_get_selection_data(WC_Product $bundle, array $selections, array $displayed): array {
     $products = wc_bundles_get_items($bundle);
-    $ids = array_map(static fn(WC_Product $product) => $product->get_id(), $products);
+    $ids = wc_list_pluck($products, 'get_id');
     $free_ids = wc_bundles_get_free_ids($bundle);
     // Checked here, before resolved items leave $products
-    $complete = wc_bundles_is_complete($bundle, $products);
+    $available = wc_bundles_is_complete($bundle, $products);
     $items = [];
     $selected_total = 0.0;
-    $available = true;
     $ready = true;
     $variations = [];
+    $image_ids = [];
 
     foreach ($products as $index => $product) {
         if (!$product instanceof WC_Product_Variable) {
@@ -69,32 +69,24 @@ function wc_bundles_get_selection_data(WC_Product $bundle, array $selections, ar
             continue;
         }
 
-        $variations[$index] = is_array($selection) ? wc_bundles_resolve_variation($product, $selection) : null;
+        $variations[$index] = $variation = is_array($selection) ? wc_bundles_resolve_variation($product, $selection) : null;
+
+        if ($variation) {
+            array_push($image_ids, (int)$product->get_image_id(), (int)$variation->get_image_id(), ...$variation->get_gallery_image_ids());
+        }
     }
 
-    $image_ids = [];
-    foreach ($variations as $index => $variation) {
-        array_push($image_ids, (int)$products[$index]->get_image_id(), ...($variation ? [(int)$variation->get_image_id(), ...$variation->get_gallery_image_ids()] : []));
-    }
-
-    if ($image_ids = array_filter($image_ids)) {
-        _prime_post_caches($image_ids, false, true);
-    }
+    _prime_post_caches(array_filter($image_ids), false, true);
 
     foreach ($variations as $index => $variation) {
         $product = $products[$index];
-        $result = [
-            'variation_id' => 0,
-            'message' => __('This combination is unavailable. Choose different options.', 'wc-bundles'),
-        ];
-
         // Run WooCommerce's woocommerce_available_variation filter so extensions can adjust stock, purchasability, and price
         $data = $variation ? $product->get_available_variation($variation) : false;
 
         if ($data && $data['variation_is_visible'] && $data['variation_is_active'] && $data['is_purchasable']) {
             $in_stock = $data['is_in_stock'] && $variation->has_enough_stock(1);
             $free = in_array($product->get_id(), $free_ids, true);
-            $result = [
+            $items[$product->get_id()] = [
                 'variation_id' => $variation->get_id(),
                 // WooCommerce omits price_html when all variations share a price; the bundle always shows it
                 'price_html' => wp_kses($free ? wc_bundles_free_price_html($variation, (float)$data['display_price']) : ($data['price_html'] ?: $variation->get_price_html()), wc_bundles_allowed_html()),
@@ -106,14 +98,20 @@ function wc_bundles_get_selection_data(WC_Product $bundle, array $selections, ar
             $available = $available && $in_stock;
         }
         else {
+            $items[$product->get_id()] = [
+                'variation_id' => 0,
+                'message' => __('This combination is unavailable. Choose different options.', 'wc-bundles'),
+            ];
             $available = false;
         }
-
-        $items[$product->get_id()] = $result;
     }
 
-    if (!$complete || array_diff($displayed, $ids) || array_diff($ids, $displayed) || array_diff(array_keys($selections), $ids)) {
-        $available = false;
+    if (!$available || array_diff($displayed, $ids) || array_diff($ids, $displayed) || array_diff(array_keys($selections), $ids)) {
+        return [
+            'items' => $items,
+            'purchasable' => false,
+            'total_html' => esc_html__('Selection unavailable', 'wc-bundles'),
+        ];
     }
 
     $total = $products ? wc_bundles_calculate_total($products, true, $free_ids) : ['min' => 0.0, 'max' => 0.0];
@@ -124,9 +122,7 @@ function wc_bundles_get_selection_data(WC_Product $bundle, array $selections, ar
 
     return [
         'items' => $items,
-        'purchasable' => $available && $ready && $total !== null,
-        'total_html' => $available
-            ? wp_kses(wc_bundles_format_total($total), wc_bundles_allowed_html())
-            : esc_html__('Selection unavailable', 'wc-bundles'),
+        'purchasable' => $ready && $total !== null,
+        'total_html' => wp_kses(wc_bundles_format_total($total), wc_bundles_allowed_html()),
     ];
 }
