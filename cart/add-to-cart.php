@@ -18,10 +18,12 @@ function wc_bundles_submit_purchase(string|false $url): void {
             throw new Exception(__('Please reload the product page and try again.', 'wc-bundles')); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Escaped when shown in wc_bundles_submit_purchase().
         }
 
-        wc_bundles_add_to_cart(absint($id), wp_unslash($selections), wp_parse_id_list($displayed));
-        wc_add_to_cart_message([absint($id) => 1], true);
+        $id = absint($id);
 
-        $url = apply_filters('woocommerce_add_to_cart_redirect', $url, wc_get_product(absint($id)));
+        wc_bundles_add_to_cart($id, wp_unslash($selections), wp_parse_id_list($displayed));
+        wc_add_to_cart_message([$id => 1], true);
+
+        $url = apply_filters('woocommerce_add_to_cart_redirect', $url, wc_get_product($id));
 
         if ($url || get_option('woocommerce_cart_redirect_after_add') === 'yes') {
             wp_safe_redirect($url ?: wc_get_cart_url());
@@ -150,7 +152,7 @@ function wc_bundles_validate_purchase(WC_Product $bundle, array $selections, arr
 
     $free_ids = wc_bundles_get_free_ids($bundle);
     $products = wc_bundles_get_items($bundle);
-    $ids = array_map(static fn(WC_Product $product) => $product->get_id(), $products);
+    $ids = wc_list_pluck($products, 'get_id');
 
     if (!wc_bundles_is_complete($bundle, $products) || array_diff($ids, $expected) || array_diff($expected, $ids)) {
         throw new Exception(__('This bundle has changed or contains unavailable products. Please reload its product page.', 'wc-bundles')); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Escaped when shown in wc_bundles_submit_purchase().

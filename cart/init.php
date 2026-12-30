@@ -273,7 +273,7 @@ function wc_bundles_order_item_bundle_meta(array $meta, WC_Order_Item $item): ar
     }
 
     $row_id = key(wp_list_filter($meta, ['key' => $key])) ?? $key;
-    $meta = array_diff_key($meta, wp_list_filter($meta, ['key' => '_wc_bundles_title']));
+    $meta = wp_list_filter($meta, ['key' => '_wc_bundles_title'], 'NOT');
     $title = '';
 
     foreach ($item->get_meta_data() as $row) {
