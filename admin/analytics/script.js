@@ -11,6 +11,7 @@
   const {
     AnalyticsError,
     ReportFilters,
+    SelectControl,
     SummaryList,
     SummaryListPlaceholder,
     SummaryNumber,
@@ -24,22 +25,13 @@
   } = wc.date;
   const {
     getIdsFromQuery,
-    onQueryChange
+    onQueryChange,
+    updateQueryString
   } = wc.navigation;
   const { REPORTS_STORE_NAME } = wc.data;
   const defaultDateRange = wcSettings.admin?.wcAdminSettings?.woocommerce_default_date_range || 'period=month&compare=previous_year';
 
-  const getRequests = (query) => {
-    const {
-      primary,
-      secondary
-    } = getCurrentDates(query, defaultDateRange);
-
-    return [primary, secondary].map((dates) => ({
-      after: appendTimestamp(dates.after, 'start'),
-      before: appendTimestamp(dates.before, 'end')
-    }));
-  };
+  const formatNumber = (number) => wc.number.formatValue(wcSettings.currency, 'number', number);
 
   // Names the bundles of both periods, adding the ID when several share a title
   const getLabels = (...periods) => {
@@ -59,81 +51,6 @@
 
       return [id, decodeEntities(title) + (counts.get(title) > 1 ? ` (#${id})` : '')];
     }));
-  };
-
-  // The filters ask for names before the report has loaded, so wait for its requests instead of making others
-  const loadSelected = async(ids, query) => {
-    const reports = await Promise.all(getRequests(query).map((request) => wp.data.resolveSelect(REPORTS_STORE_NAME).getReportItems('bundles', request)));
-    const labels = getLabels(...reports.map(({ data }) => data));
-
-    return getIdsFromQuery(ids).map((id) => ({
-      key: String(id),
-      label: labels.get(id) || `#${id}`
-    }));
-  };
-
-  const getFilters = (labels) => {
-    // shortcut: WooCommerce 11.3 prefers these under `searchProps`, move them once it is the minimum version
-    const bundlePicker = {
-      param: 'bundles',
-      type: 'custom',
-      autocompleter: {
-        name: 'bundles',
-        options: Array.from(labels),
-        getOptionIdentifier: ([id]) => String(id),
-        getOptionLabel: ([, label]) => label,
-        getOptionKeywords: ([, label]) => [label],
-        getOptionCompletion: ([id, label]) => ({
-          key: String(id),
-          label
-        })
-      },
-      getLabels: loadSelected
-    };
-
-    return [
-      {
-        label: __('Show', 'wc-bundles'),
-        staticParams: [],
-        param: 'filter',
-        showFilters: () => true,
-        filters: [
-          {
-            label: __('All bundles', 'wc-bundles'),
-            value: 'all'
-          }, {
-            label: __('Single bundle', 'wc-bundles'),
-            value: 'select_bundle',
-            subFilters: [
-              {
-                component: 'Search',
-                value: 'single_bundle',
-                path: ['select_bundle'],
-                settings: {
-                  ...bundlePicker,
-                  labels: {
-                    placeholder: __('Type to search for a bundle', 'wc-bundles'),
-                    button: __('Single bundle', 'wc-bundles')
-                  }
-                }
-              }
-            ]
-          }, {
-            label: __('Comparison', 'wc-bundles'),
-            value: 'compare-bundles',
-            settings: {
-              ...bundlePicker,
-              labels: {
-                title: __('Compare bundles', 'wc-bundles'),
-                update: __('Compare', 'wc-bundles'),
-                helpText: __('Select at least two bundles to compare', 'wc-bundles'),
-                placeholder: __('Type to search for a bundle', 'wc-bundles')
-              }
-            }
-          }
-        ]
-      }
-    ];
   };
 
   const headers = [
@@ -161,7 +78,10 @@
       primary,
       secondary
     } = getCurrentDates(query, defaultDateRange);
-    const requests = getRequests(query);
+    const requests = [primary, secondary].map((dates) => ({
+      after: appendTimestamp(dates.after, 'start'),
+      before: appendTimestamp(dates.before, 'end')
+    }));
     const {
       current,
       previous,
@@ -195,7 +115,6 @@
       h(ReportFilters, {
         query,
         path,
-        filters: getFilters(labels),
         report: 'bundles',
         isoDateFormat,
         dateQuery: {
@@ -204,6 +123,24 @@
           secondaryDate: secondary
         }
       }),
+      h(SelectControl, {
+        label: __('Bundle', 'wc-bundles'),
+        placeholder: selected.length ? '' : __('All bundles', 'wc-bundles'),
+        multiple: true,
+        isSearchable: true,
+        inlineTags: true,
+        showAllOnFocus: true,
+        showClearButton: true,
+        options: Array.from(labels, ([id, label]) => ({
+          key: String(id),
+          label
+        })),
+        selected: selected.map((id) => ({
+          key: String(id),
+          label: labels.get(id) || `#${id}`
+        })),
+        onChange: (bundles) => updateQueryString({ bundles: bundles.map(({ key }) => key).join(',') || undefined })
+      }),
       isError ? h(AnalyticsError) : h(Fragment, null,
         isLoading ? h(SummaryListPlaceholder, { numberOfItems: 1 }) : h(SummaryList, null, () => [
           h(SummaryNumber, {
@@ -211,9 +148,9 @@
             selected: true,
             label: __('Sets sold', 'wc-bundles'),
             labelTooltipText: __('Complete sets only. Refunded orders still count.', 'wc-bundles'),
-            value: total.toLocaleString(),
+            value: formatNumber(total),
             prevLabel: `${secondary.label} (${secondary.range})`,
-            prevValue: previousTotal.toLocaleString(),
+            prevValue: formatNumber(previousTotal),
             // WooCommerce reports growth from zero as 0%, null shows N/A
             delta: total && !previousTotal ? null : wc.number.calculateDelta(total, previousTotal)
           })
@@ -230,7 +167,7 @@
               display: labels.get(id),
               value: labels.get(id)
             }, {
-              display: sets.toLocaleString(),
+              display: formatNumber(sets),
               value: sets
             }
           ]),
@@ -239,7 +176,7 @@
           summary: [
             {
               label: __('sets sold', 'wc-bundles'),
-              value: total.toLocaleString()
+              value: formatNumber(total)
             }
           ],
           showMenu: false,
